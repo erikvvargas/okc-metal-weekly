@@ -476,7 +476,16 @@ def choose_show_sizes(groups, cfg):
     )
 
 
-def split_show_pages(browser, env, cfg, groups, common):
+def split_show_pages(
+    browser,
+    env,
+    cfg,
+    groups,
+    common,
+    *,
+    kicker="OKC METAL WEEKLY",
+    heading="LIVE NOISE",
+    ):
     """
     Paginate shows using Chromium's actual rendered layout.
 
@@ -517,8 +526,8 @@ def split_show_pages(browser, env, cfg, groups, common):
             **common,
             kind="shows",
             slide_class="shows-1",
-            kicker="OKC METAL WEEKLY",
-            heading="LIVE NOISE",
+            kicker=kicker,
+            heading=heading,
             day_groups=groups_on_page,
             items=[],
             watermark="",
@@ -915,6 +924,196 @@ def png_from_html(
     page.close()
 
 
+
+def generate_monthly(cfg, shows_raw, start, end, source):
+    """Generate a monthly Instagram carousel."""
+
+    monthly = prep_monthly_shows(
+        shows_raw,
+        start,
+        end,
+    )
+
+    edition_dir = (
+        OUT / "monthly" / f"{start:%Y-%m}"
+    )
+
+    edition_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    env = Environment(
+        loader=FileSystemLoader(TEMPLATES),
+        autoescape=True,
+    )
+
+    # Reuse existing fonts and background.
+    font_files = {
+        key: resolve_font_file(
+            cfg["typography"].get(f"{key}_file", "")
+        )
+        for key in ("display", "condensed", "body")
+    }
+
+    background_image = resolve_background(cfg)
+
+    # Default values required by the shared template.
+    defaults = {
+        "watermark": "",
+        "items": [],
+        "day_groups": [],
+        "release_columns": 1,
+        "release_font_px": 30,
+        "release_title_font_px": 22,
+        "show_font_px": 36,
+        "show_venue_font_px": 25,
+        "font_files": font_files,
+        "background_image": background_image,
+    }
+
+    slides = []
+
+    # ---------------------------------
+    # Monthly calendar cover
+    # ---------------------------------
+
+    slides.append({
+        **defaults,
+        "kind": "monthly_cover",
+        "slide_class": "monthly-cover",
+        "kicker": "OKC METAL MONTHLY",
+        "heading": monthly["month"],
+        "week_line_1": "SHOW GUIDE",
+        "week_line_2": str(monthly["year"]),
+        "monthly": monthly,
+        "footer": "SAVE THIS. PLAN YOUR MONTH.",
+    })
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+
+        # ---------------------------------
+        # Weekly show listings
+        # ---------------------------------
+
+        for week in monthly["weeks"]:
+            groups = week["groups"]
+
+            show_font, venue_font = choose_show_sizes(
+                groups,
+                cfg,
+            )
+
+            line_1, _ = week_label(
+                week["start"],
+                week["end"],
+            )
+
+            common = {
+                "week_line_1": line_1,
+                "week_line_2": (
+                    f"WEEK {week['week_number']}"
+                ),
+                "show_font_px": show_font,
+                "show_venue_font_px": venue_font,
+                "font_files": font_files,
+                "background_image": background_image,
+            }
+
+            show_pages = split_show_pages(
+                browser,
+                env,
+                cfg,
+                groups,
+                common,
+                kicker="OKC METAL MONTHLY",
+                heading="LIVE NOISE",
+            )
+
+            for index, page_groups in enumerate(show_pages):
+
+                page_common = dict(common)
+
+                if len(show_pages) > 1:
+                    page_common["week_line_2"] = (
+                        f"WEEK {week['week_number']} "
+                        f"({index + 1}/{len(show_pages)})"
+                    )
+
+                slides.append({
+                    **defaults,
+                    **page_common,
+                    "kind": "shows",
+                    "slide_class": "shows-1",
+                    "kicker": "OKC METAL MONTHLY",
+                    "heading": "LIVE NOISE",
+                    "day_groups": page_groups,
+                    "footer": (
+                        "YOUR MONTHLY GUIDE TO "
+                        "HEAVY MUSIC IN OKC"
+                    ),
+                })
+
+        # ---------------------------------
+        # Support slide
+        # ---------------------------------
+
+        slides.append({
+            **defaults,
+            "kind": "support",
+            "slide_class": "support-4",
+            "kicker": "SUPPORT THE SCENE",
+            "heading": "KEEP IT HEAVY",
+            "week_line_1": monthly["month"][:3],
+            "week_line_2": str(monthly["year"]),
+            "footer": "FOLLOW FOR WEEKLY UPDATES",
+        })
+
+        # ---------------------------------
+        # Render all slides
+        # ---------------------------------
+
+        page_total = len(slides)
+
+        print(f"Source: {source}")
+        print(f"Monthly edition: {start:%B %Y}")
+        print(
+            f"Shows: {monthly['stats']['show_count']} | "
+            f"Venues: {monthly['stats']['venue_count']} | "
+            f"Show days: {monthly['stats']['show_days']}"
+        )
+        print(f"Slides: {page_total}")
+
+        for page_num, slide in enumerate(slides, start=1):
+
+            html = render_html(
+                env,
+                cfg,
+                **slide,
+                page_num=page_num,
+                page_total=page_total,
+            )
+
+            stem = f"{page_num:02d}"
+
+            png_from_html(
+                browser,
+                html,
+                edition_dir / f"{stem}.html",
+                edition_dir / f"{stem}.png",
+                cfg["canvas"]["width"],
+                cfg["canvas"]["height"],
+            )
+
+            print(f"Wrote {edition_dir / f'{stem}.png'}")
+
+        browser.close()
+
+    print(f"Done: {edition_dir}")
+
+
+
 def main():
     ap = argparse.ArgumentParser()
 
@@ -933,7 +1132,32 @@ def main():
         help="Edition start date YYYY-MM-DD",
     )
 
+
+    ap.add_argument(
+        "--mode",
+        choices=["weekly", "monthly"],
+        default="weekly",
+        help="Edition type (default: weekly)",
+    )
+
+    ap.add_argument(
+        "--month",
+        help="Monthly edition YYYY-MM",
+    )
+
     args = ap.parse_args()
+
+    if args.mode == "monthly" and args.week is not None:
+        ap.error("--week cannot be used in monthly mode")
+
+    if args.mode == "weekly" and args.month is not None:
+        ap.error("--month requires --mode monthly")
+
+    if args.mode == "monthly":
+        try:
+            month_start, month_end = resolve_month(args.month)
+        except ValueError as exc:
+            ap.error(str(exc))
 
     cfg = load_config()
 
@@ -958,6 +1182,21 @@ def main():
 
         source = "CSV"
 
+    # ---------------------------------
+    # Monthly edition
+    # ---------------------------------
+
+    if args.mode == "monthly":
+
+        generate_monthly(
+            cfg,
+            shows_raw,
+            month_start,
+            month_end,
+            source,
+        )
+
+        return
     # ---------------------------------
     # Resolve edition dates
     # ---------------------------------

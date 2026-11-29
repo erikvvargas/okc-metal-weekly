@@ -55,7 +55,7 @@ typography:
 images:
   # Put your OKC image in static/images and set the filename here.
   okc_background: "okc_skyline.jpg"
-  okc_background_opacity: 0.3
+  okc_background_opacity: 0.5
   # More flyer/photocopy-like image treatment.
   okc_grayscale: 1.0
   okc_contrast: 1.25
