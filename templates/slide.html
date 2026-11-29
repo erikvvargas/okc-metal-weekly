@@ -925,6 +925,158 @@
       rotate(-1deg);
   }
 
+
+  /* =========================================================
+     MONTHLY EDITION
+     ========================================================= */
+
+  .slide.monthly-cover h1 {
+    font-size: 88px;
+    line-height: .95;
+  }
+
+  .slide.monthly-cover .week {
+    min-width: 130px;
+  }
+
+  .monthly-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    margin: 26px 0 34px;
+  }
+
+  .monthly-stat {
+    border-left: 5px solid var(--accent);
+    padding-left: 18px;
+  }
+
+  .monthly-stat-value {
+    color: var(--accent);
+    font-family:
+      {% if font_files.condensed %}
+      "OMW Condensed",
+      {% endif %}
+      {{ typography.condensed_fallback }};
+    font-size: 72px;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .monthly-stat-label {
+    margin-top: 6px;
+    font-size: 25px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .monthly-calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .calendar-weekday {
+    padding: 8px 0;
+    color: var(--muted);
+    font-size: 22px;
+    font-weight: 900;
+    text-align: center;
+    text-transform: uppercase;
+  }
+
+  .calendar-cell {
+    height: 94px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+
+    background: color-mix(
+      in srgb,
+      var(--bg) 78%,
+      var(--paper)
+    );
+
+    border: 1px solid rgba(255,255,255,.08);
+  }
+
+  .calendar-cell.empty {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .calendar-cell.active {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+  }
+
+  .calendar-day {
+    font-size: 34px;
+    font-weight: 900;
+    line-height: 1;
+  }
+
+  .calendar-count {
+    font-size: 16px;
+    font-weight: 900;
+    text-align: right;
+    text-transform: uppercase;
+  }
+
+  .calendar-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  .calendar-legend-swatch {
+    width: 18px;
+    height: 18px;
+    background: var(--accent);
+  }
+
+  .monthly-cta {
+    position: absolute;
+    bottom: 8px;
+    left: 0;
+    right: 0;
+    border-top: 3px solid var(--accent);
+    padding-top: 16px;
+  }
+
+  .monthly-cta strong {
+    display: block;
+    font-size: 32px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .monthly-cta span {
+    display: block;
+    margin-top: 6px;
+    color: var(--accent);
+    font-size: 22px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .monthly-cta small {
+    display: block;
+    margin-top: 8px;
+    color: var(--muted);
+    font-size: 17px;
+    text-transform: uppercase;
+  }
+
+
+
 </style>
 </head>
 
@@ -965,7 +1117,104 @@
          LIVE SHOWS
          ===================================================== -->
 
-    {% if kind == "shows" %}
+
+    {% if kind == "monthly_cover" %}
+
+      <div class="monthly-stats">
+
+        <div class="monthly-stat">
+          <div class="monthly-stat-value">
+            {{ monthly.stats.show_count }}
+          </div>
+          <div class="monthly-stat-label">
+            Shows
+          </div>
+        </div>
+
+        <div class="monthly-stat">
+          <div class="monthly-stat-value">
+            {{ monthly.stats.venue_count }}
+          </div>
+          <div class="monthly-stat-label">
+            Venues
+          </div>
+        </div>
+
+        <div class="monthly-stat">
+          <div class="monthly-stat-value">
+            {{ monthly.stats.show_days }}
+          </div>
+          <div class="monthly-stat-label">
+            Show Days
+          </div>
+        </div>
+
+      </div>
+
+      <div class="monthly-calendar">
+
+        {% for day in [
+          "MON", "TUE", "WED", "THU",
+          "FRI", "SAT", "SUN"
+        ] %}
+
+          <div class="calendar-weekday">
+            {{ day }}
+          </div>
+
+        {% endfor %}
+
+        {% for week in monthly.calendar %}
+
+          {% for cell in week %}
+
+            <div class="calendar-cell
+              {% if cell.day is none %}empty
+              {% elif cell.show_count > 0 %}active
+              {% endif %}">
+
+              {% if cell.day is not none %}
+
+                <div class="calendar-day">
+                  {{ cell.day }}
+                </div>
+
+                {% if cell.show_count > 0 %}
+
+                  <div class="calendar-count">
+                    {{ cell.show_count }}
+                    {% if cell.show_count == 1 %}
+                      SHOW
+                    {% else %}
+                      SHOWS
+                    {% endif %}
+                  </div>
+
+                {% endif %}
+
+              {% endif %}
+
+            </div>
+
+          {% endfor %}
+
+        {% endfor %}
+
+      </div>
+
+      <div class="calendar-legend">
+        <div class="calendar-legend-swatch"></div>
+        Highlighted dates have shows
+      </div>
+
+      <div class="monthly-cta">
+        <strong>Save this. Plan your month.</strong>
+        <span>Swipe for full lineups →</span>
+        <small>More shows may be announced.</small>
+      </div>
+
+    {% elif kind == "shows" %}
+
 
       <div class="shows">
 
@@ -1180,3 +1429,5 @@
 
 </body>
 </html>
+
+

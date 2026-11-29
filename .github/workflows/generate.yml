@@ -1,16 +1,34 @@
-name: Generate OKC Metal Weekly
+
+name: Generate OKC Metal Editions
 
 on:
   workflow_dispatch:
     inputs:
-      start_date:
-        description: "Start date (YYYY-MM-DD)"
+      mode:
+        description: "Edition type"
         required: true
+        default: "weekly"
+        type: choice
+        options:
+          - weekly
+          - monthly
+
+      start_date:
+        description: "Start date (YYYY-MM-DD) - weekly only"
+        required: false
+        type: string
+
+      month:
+        description: "Month (YYYY-MM) - monthly only"
+        required: false
         type: string
 
 jobs:
   generate:
     runs-on: ubuntu-24.04
+
+    env:
+      TZ: America/Chicago
 
     steps:
       - name: Checkout repository
@@ -39,15 +57,50 @@ jobs:
       - name: Generate Instagram slides
         env:
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          EDITION_MODE: ${{ inputs.mode }}
+          START_DATE: ${{ inputs.start_date }}
+          MONTH: ${{ inputs.month }}
+        shell: bash
         run: |
-          python generate.py \
-            --sheet-id "$GOOGLE_SHEET_ID" \
-            --credentials service-account.json \
-            --week "${{ inputs.start_date }}"
+          args=(
+            --sheet-id "$GOOGLE_SHEET_ID"
+            --credentials service-account.json
+            --mode "$EDITION_MODE"
+          )
+
+          if [[ "$EDITION_MODE" == "monthly" ]]; then
+
+            if [[ -n "$START_DATE" ]]; then
+              echo "::error::Start date cannot be used in monthly mode."
+              exit 1
+            fi
+
+            if [[ -n "$MONTH" ]]; then
+              args+=(--month "$MONTH")
+            fi
+
+          else
+
+            if [[ -n "$MONTH" ]]; then
+              echo "::error::Month cannot be used in weekly mode."
+              exit 1
+            fi
+
+            if [[ -n "$START_DATE" ]]; then
+              args+=(--week "$START_DATE")
+            fi
+
+          fi
+
+          python generate.py "${args[@]}"
 
       - name: Upload generated slides
         uses: actions/upload-artifact@v4
         with:
-          name: okc-metal-weekly-${{ inputs.start_date }}
+          name: okc-metal-${{ inputs.mode }}-${{ inputs.month || inputs.start_date || github.run_id }}
           path: output/
           if-no-files-found: error
+
+      - name: Remove Google credentials
+        if: always()
+        run: rm -f service-account.json
