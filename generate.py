@@ -161,6 +161,37 @@ def resolve_month(explicit_month=None, *, today=None):
 
     return start, end
 
+
+
+def get_month_weeks(start, end):
+    """Return Monday-Sunday weeks clipped to a date range."""
+
+    weeks = []
+    current = start
+    week_number = 1
+
+    while current <= end:
+        days_until_sunday = 6 - current.weekday()
+
+        week_end = min(
+            current + pd.Timedelta(days=days_until_sunday),
+            end,
+        )
+
+        weeks.append(
+            {
+                "week_number": week_number,
+                "start": current,
+                "end": week_end,
+            }
+        )
+
+        current = week_end + pd.Timedelta(days=1)
+        week_number += 1
+
+    return weeks
+
+
 def filter_week(df, date_col, start, end):
     if df.empty:
         return df.copy()
@@ -241,6 +272,118 @@ def prep_shows(df):
         )
 
     return groups
+
+
+
+def get_monthly_stats(shows):
+    """Calculate statistics from filtered monthly shows."""
+
+    if shows.empty:
+        return {
+            "show_count": 0,
+            "venue_count": 0,
+            "show_days": 0,
+            "daily_counts": {},
+        }
+
+    venues = (
+        shows["venue"]
+        .dropna()
+        .astype(str)
+        .str.strip()
+        .str.casefold()
+    )
+
+    venues = venues[venues != ""]
+
+    daily_counts = {
+        int(show_date.day): int(count)
+        for show_date, count in (
+            shows.groupby("date").size().items()
+        )
+    }
+
+    return {
+        "show_count": len(shows),
+        "venue_count": int(venues.nunique()),
+        "show_days": len(daily_counts),
+        "daily_counts": daily_counts,
+    }
+
+
+def build_month_calendar(start, daily_counts):
+    """Build a Monday-first calendar with daily show counts."""
+
+    cal = calendar.Calendar(
+        firstweekday=calendar.MONDAY
+    )
+
+    weeks = cal.monthdayscalendar(
+        start.year,
+        start.month,
+    )
+
+    return [
+        [
+            {
+                "day": day if day else None,
+                "show_count": daily_counts.get(day, 0),
+            }
+            for day in week
+        ]
+        for week in weeks
+    ]
+
+
+
+def prep_monthly_shows(shows_raw, start, end):
+    """Prepare cover and weekly data for a monthly edition."""
+
+    shows = filter_week(
+        shows_raw,
+        "date",
+        start,
+        end,
+    )
+
+    stats = get_monthly_stats(shows)
+
+    calendar_grid = build_month_calendar(
+        start,
+        stats["daily_counts"],
+    )
+
+    weeks = []
+
+    for week in get_month_weeks(start, end):
+        week_shows = filter_week(
+            shows,
+            "date",
+            week["start"],
+            week["end"],
+        )
+
+        if week_shows.empty:
+            continue
+
+        weeks.append(
+            {
+                **week,
+                "show_count": len(week_shows),
+                "groups": prep_shows(week_shows),
+            }
+        )
+
+    return {
+        "month": start.strftime("%B").upper(),
+        "year": start.year,
+        "start": start,
+        "end": end,
+        "stats": stats,
+        "calendar": calendar_grid,
+        "weeks": weeks,
+    }
+
 
 
 def prep_releases(df, types):
