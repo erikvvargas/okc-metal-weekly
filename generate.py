@@ -7,6 +7,9 @@ import pandas as pd
 from jinja2 import Environment, FileSystemLoader
 from playwright.sync_api import sync_playwright
 import base64
+import calendar
+import re
+
 
 
 ROOT = Path(__file__).resolve().parent
@@ -103,6 +106,60 @@ def resolve_week(cfg, explicit_week=None):
 
     return start, end
 
+
+def resolve_month(explicit_month=None, *, today=None):
+    """Resolve the inclusive date range for a monthly edition.
+
+    Defaults to the next calendar month when no explicit
+    month is provided.
+
+    Args:
+        explicit_month: Optional month in YYYY-MM format.
+        today: Optional reference date for deterministic testing.
+
+    Returns:
+        Tuple of normalized pandas Timestamps (start, end).
+
+    Raises:
+        ValueError: If explicit_month is invalid.
+    """
+
+    if explicit_month is not None:
+        if not re.fullmatch(
+            r"[0-9]{4}-(0[1-9]|1[0-2])",
+            explicit_month,
+        ):
+            raise ValueError(
+                "Month must be in YYYY-MM format."
+            )
+
+        year, month = map(int, explicit_month.split("-"))
+
+    else:
+        current = today if today is not None else date.today()
+
+        year = current.year
+        month = current.month + 1
+
+        if month == 13:
+            month = 1
+            year += 1
+
+    last_day = calendar.monthrange(year, month)[1]
+
+    start = pd.Timestamp(
+        year=year,
+        month=month,
+        day=1,
+    )
+
+    end = pd.Timestamp(
+        year=year,
+        month=month,
+        day=last_day,
+    )
+
+    return start, end
 
 def filter_week(df, date_col, start, end):
     if df.empty:
