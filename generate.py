@@ -855,12 +855,20 @@ def resolve_background(cfg):
 
 
 def week_label(start, end):
+    if start.year != end.year:
+        line1 = (
+            f"{start.strftime('%b').upper()} "
+            f"{start.day}–"
+            f"{end.strftime('%b').upper()} "
+            f"{end.day}"
+        )
+        return line1, f"{start.year}–{end.year}"
+
     if start.month == end.month:
         line1 = (
             f"{start.strftime('%b').upper()} "
             f"{start.day}–{end.day}"
         )
-
     else:
         line1 = (
             f"{start.strftime('%b').upper()} "
